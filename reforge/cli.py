@@ -13,6 +13,7 @@ import sys
 from typing import List, Optional, Sequence, Tuple
 
 from . import __version__, discovery
+from .distill import distill, write_bundle
 from .models import Session
 
 LIST_HEADERS = ("SOURCE", "DATE", "PROJECT", "PROMPTS", "ID", "TITLE")
@@ -80,6 +81,24 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_distill(args: argparse.Namespace) -> int:
+    refs = discovery.discover(args.claude_root, args.codex_root)
+    ref = discovery.find(args.session_id, refs)
+    if ref is None:
+        print(
+            f"No session matching {args.session_id!r}. Run `reforge list` to see ids.",
+            file=sys.stderr,
+        )
+        return 2
+    session = ref.load()
+    bundle = distill(session)
+    dest = write_bundle(bundle, args.out)
+    print(f"Wrote spec bundle to {dest}/")
+    print("  - spec.md     (the brief: goal + requests in order)")
+    print("  - lessons.md  (guardrails from the previous build's failures)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reforge",
@@ -94,6 +113,16 @@ def build_parser() -> argparse.ArgumentParser:
     lp.add_argument("--claude-root", help="Override Claude Code projects dir.")
     lp.add_argument("--codex-root", help="Override Codex sessions dir.")
     lp.set_defaults(func=cmd_list)
+
+    dp = sub.add_parser(
+        "distill",
+        help="Distill one session into a spec bundle (spec.md + lessons.md).",
+    )
+    dp.add_argument("session_id", help="Session id or prefix (see `reforge list`).")
+    dp.add_argument("-o", "--out", default="out", help="Output directory (default: out).")
+    dp.add_argument("--claude-root", help="Override Claude Code projects dir.")
+    dp.add_argument("--codex-root", help="Override Codex sessions dir.")
+    dp.set_defaults(func=cmd_distill)
 
     return parser
 
