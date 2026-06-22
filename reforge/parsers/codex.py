@@ -25,7 +25,11 @@ SOURCE = "codex"
 
 _TOOL_CALL_TYPES = {"function_call", "custom_tool_call"}
 _TOOL_OUTPUT_TYPES = {"function_call_output", "custom_tool_call_output"}
-_INJECTED_USER_PREFIXES = ("<environment_context", "<user_instructions")
+_INJECTED_USER_PREFIXES = (
+    "<environment_context",
+    "<user_instructions",
+    "<turn_aborted",  # Codex injects this when a turn is interrupted — not a prompt
+)
 _EXIT_RE = re.compile(r"exited with code (\d+)")
 
 

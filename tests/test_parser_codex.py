@@ -56,6 +56,18 @@ class CodexParserTest(unittest.TestCase):
         )
 
 
+class InjectedUserFilterTest(unittest.TestCase):
+    def test_turn_aborted_marker_is_not_a_prompt(self):
+        lines = [
+            '{"type":"response_item","payload":{"type":"message","role":"user",'
+            '"content":[{"type":"input_text","text":"real prompt"}]}}',
+            '{"type":"response_item","payload":{"type":"message","role":"user",'
+            '"content":[{"type":"input_text","text":"<turn_aborted> interrupted </turn_aborted>"}]}}',
+        ]
+        session = codex.parse_lines(lines, fallback_id="x")
+        self.assertEqual(session.prompts, ["real prompt"])
+
+
 class OutputErrorHeuristicTest(unittest.TestCase):
     def test_plain_json_output_is_not_an_error(self):
         self.assertFalse(codex._output_is_error('{"id":"123","name":"repo"}'))
