@@ -111,17 +111,20 @@ python3 -m unittest discover -s tests -v
 
 ## Project status
 
-Early v1, built incrementally:
+v1 complete — built incrementally, every step verified:
 
 - [x] Project scaffold + green test harness
-- [ ] Normalized session model
-- [ ] Claude Code parser
-- [ ] Codex parser (rollouts + history)
-- [ ] Session discovery
-- [ ] Redaction
-- [ ] `list` command
-- [ ] `distill` command (spec + lessons)
-- [ ] Optional Claude enrichment
+- [x] Normalized session model
+- [x] Claude Code parser
+- [x] Codex parser (rollouts + history)
+- [x] Session discovery
+- [x] Redaction
+- [x] `list` command
+- [x] `distill` command (spec + lessons)
+- [x] Optional Claude enrichment (`--enrich`)
+
+66 unit/integration tests, all green. Verified end-to-end against real logs
+(16 sessions across both tools).
 
 ## Roadmap (post-v1)
 

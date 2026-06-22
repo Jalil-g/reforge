@@ -96,6 +96,22 @@ def cmd_distill(args: argparse.Namespace) -> int:
     print(f"Wrote spec bundle to {dest}/")
     print("  - spec.md     (the brief: goal + requests in order)")
     print("  - lessons.md  (guardrails from the previous build's failures)")
+
+    if getattr(args, "enrich", False):
+        from pathlib import Path
+
+        from .enrich import EnrichmentUnavailable, enrich_markdown
+
+        try:
+            # The bundle is already redacted; --enrich sends it to the Claude API.
+            enriched = enrich_markdown(bundle, model=args.model)
+        except EnrichmentUnavailable as e:
+            print(f"  (enrichment skipped: {e})", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - surface any API/runtime error, keep bundle
+            print(f"  (enrichment failed: {e})", file=sys.stderr)
+        else:
+            (Path(dest) / "spec.enriched.md").write_text(enriched, encoding="utf-8")
+            print("  - spec.enriched.md  (Claude-polished PRD)")
     return 0
 
 
@@ -122,6 +138,16 @@ def build_parser() -> argparse.ArgumentParser:
     dp.add_argument("-o", "--out", default="out", help="Output directory (default: out).")
     dp.add_argument("--claude-root", help="Override Claude Code projects dir.")
     dp.add_argument("--codex-root", help="Override Codex sessions dir.")
+    dp.add_argument(
+        "--enrich",
+        action="store_true",
+        help="Also write spec.enriched.md via Claude (sends the redacted bundle to the API).",
+    )
+    dp.add_argument(
+        "--model",
+        default="claude-opus-4-8",
+        help="Model for --enrich (default: claude-opus-4-8).",
+    )
     dp.set_defaults(func=cmd_distill)
 
     return parser
