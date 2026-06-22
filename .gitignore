@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Reforge output / scratch
+out/
+*.local.md
+scratch/
+
+# OS
+.DS_Store
+
+# Never commit real session logs or anything mined from them
+real-logs/
+*.session.jsonl

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reforge"
+version = "0.0.1"
+description = "Turn past Claude Code / Codex coding sessions into model-agnostic build specs you can rebuild better with newer models."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Jalil Jabbarli" }]
+# Core is intentionally stdlib-only so parsing/distilling has zero dependencies
+# and is trivially verifiable. Optional extras (e.g. LLM enrichment) go below.
+dependencies = []
+
+[project.optional-dependencies]
+# `pip install -e .[enrich]` to enable optional Claude-powered spec enrichment.
+enrich = ["anthropic>=0.40"]
+
+[project.scripts]
+reforge = "reforge.cli:main"
+
+[tool.setuptools]
+packages = ["reforge", "reforge.parsers"]
