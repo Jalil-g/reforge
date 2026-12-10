@@ -18,6 +18,14 @@ ROLLOUT = "rollout-2026-02-02T09-00-00-cdx-9"
 def _compress(src: str, dest: str) -> bool:
     """Write a .zst copy of src; False if no compressor is available here."""
     try:
+        from compression import zstd  # Python 3.14+
+
+        with open(src, "rb") as f, open(dest, "wb") as out:
+            out.write(zstd.compress(f.read()))
+        return True
+    except ImportError:
+        pass
+    try:
         import zstandard  # type: ignore
 
         with open(src, "rb") as f, open(dest, "wb") as out:
