@@ -228,9 +228,24 @@ def _ingest_event(session: Session, payload: dict, ts: Optional[str], st: _State
             st.turns_with_item_failures.add(payload.get("turn_id") or st.turn)
 
 
+_ROLLOUT_NAME_RE = re.compile(r"^rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-(.+)$")
+
+
+def rollout_id(stem: str) -> Optional[str]:
+    """The session id encoded in a rollout file name, if it is one."""
+    m = _ROLLOUT_NAME_RE.match(stem)
+    return m.group(1) if m else None
+
+
 def parse_lines(
-    lines: Iterable[str], path: Optional[str] = None, fallback_id: str = ""
+    lines: Iterable[str],
+    path: Optional[str] = None,
+    fallback_id: str = "",
+    file_id: Optional[str] = None,
 ) -> Session:
+    """`file_id` (the id in the rollout file name) beats session_meta: some
+    rollouts carry the session_meta of the thread they continue, so several
+    files can share that id while their file names stay unique."""
     session = Session(session_id=fallback_id, source=SOURCE, path=path)
     timestamps: List[str] = []
     st = _State()
@@ -277,6 +292,8 @@ def parse_lines(
         if turn in st.turns_with_item_failures:
             ev.is_error = False
 
+    if file_id:
+        session.session_id = file_id
     if timestamps:
         timestamps.sort()
         session.started_at = timestamps[0]
@@ -290,4 +307,4 @@ def parse_file(path: str) -> Session:
     for suffix in (".zst", ".jsonl"):
         if stem.endswith(suffix):
             stem = stem[: -len(suffix)]
-    return parse_lines(read_lines(str(p)), path=str(p), fallback_id=stem)
+    return parse_lines(read_lines(str(p)), path=str(p), fallback_id=stem, file_id=rollout_id(stem))

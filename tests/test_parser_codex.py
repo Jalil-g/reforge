@@ -162,3 +162,20 @@ class CurrentOutputShapesTest(unittest.TestCase):
         ]
         errs = codex.parse_lines(lines).tool_errors()
         self.assertEqual([(e.tool_name, e.tool_input) for e in errs], [("exec_command", "pytest")])
+
+
+class RolloutIdTest(unittest.TestCase):
+    def test_file_name_id_beats_inherited_session_meta(self):
+        import shutil
+        import tempfile
+
+        tmp = tempfile.mkdtemp()
+        try:
+            p = os.path.join(tmp, "rollout-2026-12-01T09-30-00-01a2-bbbb.jsonl")
+            shutil.copy(CURRENT, p)  # its session_meta says 01a2-aaaa
+            self.assertEqual(codex.parse_file(p).session_id, "01a2-bbbb")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_session_meta_id_when_file_name_is_not_a_rollout(self):
+        self.assertEqual(codex.parse_file(CURRENT).session_id, "01a2-aaaa")

@@ -14,7 +14,6 @@ an unreadable file into a one-line warning instead of an exception.
 from __future__ import annotations
 
 import json
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,9 +38,6 @@ def _strip_suffixes(name: str) -> str:
     if name.endswith(".jsonl"):
         name = name[: -len(".jsonl")]
     return name
-
-
-_ROLLOUT_ID_RE = re.compile(r"^rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-(.+)$")
 
 
 def load_codex_titles(codex_home: Path) -> Dict[str, str]:
@@ -78,9 +74,7 @@ class SessionRef:
     def id_hint(self) -> str:
         """The session id as encoded in the file name."""
         if self.source == codex.SOURCE:
-            m = _ROLLOUT_ID_RE.match(self.stem)
-            if m:
-                return m.group(1)
+            return codex.rollout_id(self.stem) or self.stem
         return self.stem
 
     @property
