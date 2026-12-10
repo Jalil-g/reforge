@@ -40,6 +40,7 @@ _INJECTED_USER_PREFIXES = (
     "<external_codex_apps_",
     "<realtime_delegation",
     "<recommended_plugins",
+    "# AGENTS.md instructions",  # project instructions Codex sends as a user turn
 )
 # Your answer to a question the agent asked: kept as a prompt, tags removed.
 _QUESTION_REPLY_RE = re.compile(

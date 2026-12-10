@@ -41,10 +41,13 @@ _NON_PROMPT_PREFIXES = (
     "<bash-stdout>",
     "<bash-stderr>",
     "<create-pr-command>",
+    "<side-sessions-event>",  # status of background sessions, sent by the harness
 )
 
 _SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
-_PASTED_RE = re.compile(r"<pasted_content(?:\s[^>]*)?>(.*?)</pasted_content>", re.DOTALL)
+# Pasted text arrives as <pasted_content id="1">...</pasted_content id="1">
+# (the closing tag repeats the attribute). Keep the text, drop the tags.
+_PASTED_TAG_RE = re.compile(r"\n?</?pasted_content(?:\s[^>]*)?>\n?")
 
 
 def _is_non_prompt(text: str) -> bool:
@@ -54,7 +57,7 @@ def _is_non_prompt(text: str) -> bool:
 
 def _clean_prompt(text: str) -> str:
     text = _SYSTEM_REMINDER_RE.sub("", text)
-    text = _PASTED_RE.sub(lambda m: m.group(1).strip("\n"), text)
+    text = _PASTED_TAG_RE.sub("\n", text)
     return text.strip()
 
 

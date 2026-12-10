@@ -11,8 +11,9 @@
 {"type":"user","sessionId":"s1","cwd":"/Users/dev/proj","origin":{"kind":"human"},"timestamp":"2026-12-01T10:05:00.000Z","message":{"role":"user","content":"<bash-input>ls</bash-input>"}}
 {"type":"user","sessionId":"s1","cwd":"/Users/dev/proj","origin":{"kind":"peer"},"timestamp":"2026-12-01T10:05:30.000Z","message":{"role":"user","content":"message from another agent"}}
 {"type":"assistant","sessionId":"s1","cwd":"/Users/dev/proj","timestamp":"2026-12-01T10:05:40.000Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}
-{"type":"user","sessionId":"s1","cwd":"/Users/dev/proj","origin":{"kind":"human"},"timestamp":"2026-12-01T10:06:00.000Z","message":{"role":"user","content":"<pasted_content id=\"1\">long pasted text</pasted_content>\nuse this"}}
+{"type":"user","sessionId":"s1","cwd":"/Users/dev/proj","origin":{"kind":"human"},"timestamp":"2026-12-01T10:06:00.000Z","message":{"role":"user","content":"<pasted_content id=\"1\">\nlong pasted text\n</pasted_content id=\"1\">\nuse this"}}
 {"type":"user","sessionId":"s0-parent","cwd":"/Users/dev/proj","timestamp":"2026-12-01T10:07:00.000Z","message":{"role":"user","content":"prompt from an older version with no origin field"}}
+{"type":"user","sessionId":"s1","cwd":"/Users/dev/proj","origin":{"kind":"human"},"timestamp":"2026-12-01T10:07:30.000Z","message":{"role":"user","content":"<side-sessions-event>None of the sessions you started is working now.</side-sessions-event>"}}
 {"type":"ai-title","sessionId":"s1","aiTitle":"Generated title"}
 {"type":"custom-title","sessionId":"s1","customTitle":"Todo CLI"}
 {"type":"last-prompt","sessionId":"s1","lastPrompt":"prompt from an older version with no origin field"}
