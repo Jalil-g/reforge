@@ -1,17 +1,32 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "reforge"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Turn past Claude Code / Codex coding sessions into model-agnostic build specs you can rebuild better with newer models."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Jalil Jabbarli" }]
+keywords = ["claude-code", "codex", "ai-coding", "coding-agents", "session-logs", "spec", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development",
+]
 # Core is intentionally stdlib-only so parsing/distilling has zero dependencies
-# and is trivially verifiable. Optional extras (e.g. LLM enrichment) go below.
+# and is trivially verifiable. Optional extras go below.
 dependencies = []
 
 [project.optional-dependencies]
@@ -23,8 +38,16 @@ enrich = ["anthropic>=0.78"]
 # Python < 3.14 without the `zstd` command-line tool.
 zstd = ["zstandard"]
 
+[project.urls]
+Homepage = "https://github.com/Jalil-g/reforge"
+Issues = "https://github.com/Jalil-g/reforge/issues"
+Changelog = "https://github.com/Jalil-g/reforge/blob/main/CHANGELOG.md"
+
 [project.scripts]
 reforge = "reforge.cli:main"
 
 [tool.setuptools]
 packages = ["reforge", "reforge.parsers"]
+
+[tool.setuptools.dynamic]
+version = { attr = "reforge.__version__" }
