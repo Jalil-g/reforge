@@ -65,20 +65,6 @@ def _decompress_cli(path: str) -> Optional[bytes]:
 _DECOMPRESSORS = (_decompress_stdlib, _decompress_zstandard, _decompress_cli)
 
 
-def zstd_available() -> bool:
-    try:
-        from compression import zstd  # type: ignore[import-not-found]  # noqa: F401
-        return True
-    except ImportError:
-        pass
-    try:
-        import zstandard  # type: ignore[import-not-found]  # noqa: F401
-        return True
-    except ImportError:
-        pass
-    return shutil.which("zstd") is not None
-
-
 def read_bytes(path: str) -> bytes:
     if not is_compressed(path):
         with open(path, "rb") as f:

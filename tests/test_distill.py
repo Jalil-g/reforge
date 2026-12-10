@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from reforge import distill as D
-from reforge.models import ASSISTANT, PROMPT, TOOL_RESULT, Event, Session
+from reforge.models import PROMPT, TOOL_RESULT, Event, Session
 from reforge.parsers import claude_code, codex
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures")
