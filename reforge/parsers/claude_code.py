@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 from typing import Iterable, List, Optional
 
+from ..fileio import read_lines
 from ..models import ASSISTANT, PROMPT, TOOL_RESULT, TOOL_USE, Event, Session
 
 SOURCE = "claude-code"
@@ -164,5 +165,8 @@ def parse_lines(
 
 def parse_file(path: str) -> Session:
     p = Path(path)
-    with p.open(encoding="utf-8") as f:
-        return parse_lines(f, path=str(p), fallback_id=p.stem)
+    stem = p.name
+    for suffix in (".zst", ".jsonl"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+    return parse_lines(read_lines(str(p)), path=str(p), fallback_id=stem)

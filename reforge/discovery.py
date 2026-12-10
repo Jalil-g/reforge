@@ -1,18 +1,24 @@
 """Find session logs on disk and load them through the right parser.
 
 Claude Code: ``<root>/<project-slug>/<session-id>.jsonl``
-Codex:       ``<root>/YYYY/MM/DD/rollout-*.jsonl``
+    Subagent transcripts live one level deeper
+    (``<root>/<slug>/<session-id>/subagents/agent-*.jsonl``) and are skipped on
+    purpose: their "user" turns are written by the parent agent, not by you.
+Codex:       ``<root>/YYYY/MM/DD/rollout-*.jsonl`` or ``rollout-*.jsonl.zst``
+    plus ``~/.codex/archived_sessions/`` when the default root is in use.
 
 `discover()` returns lightweight `SessionRef`s sorted newest-first; call
-`.load()` to parse one into a `Session`. This keeps `reforge list` cheap and
-lets `distill` look up a single session by id without parsing everything.
+`.load()` to parse one into a `Session`. `load_safely()` does the same but turns
+an unreadable file into a one-line warning instead of an exception.
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, TextIO
 
+from . import fileio
 from .models import Session
 from .parsers import claude_code, codex
 
@@ -23,6 +29,14 @@ def default_claude_root() -> Path:
 
 def default_codex_root() -> Path:
     return Path.home() / ".codex" / "sessions"
+
+
+def _strip_suffixes(name: str) -> str:
+    if name.endswith(fileio.ZSTD_SUFFIX):
+        name = name[: -len(fileio.ZSTD_SUFFIX)]
+    if name.endswith(".jsonl"):
+        name = name[: -len(".jsonl")]
+    return name
 
 
 @dataclass
@@ -37,6 +51,15 @@ class SessionRef:
     def filename(self) -> str:
         return Path(self.path).name
 
+    @property
+    def stem(self) -> str:
+        """File name without ``.jsonl`` / ``.jsonl.zst``."""
+        return _strip_suffixes(self.filename)
+
+    @property
+    def compressed(self) -> bool:
+        return fileio.is_compressed(self.path)
+
     def load(self) -> Session:
         if self.source == claude_code.SOURCE:
             return claude_code.parse_file(self.path)
@@ -45,25 +68,65 @@ class SessionRef:
         raise ValueError(f"unknown source: {self.source!r}")
 
 
+def _codex_files(root: Path) -> List[Path]:
+    """Rollouts under `root`; when a session exists both compressed and not,
+    keep the uncompressed copy."""
+    by_stem = {}
+    for pattern in ("**/rollout-*.jsonl", "**/rollout-*.jsonl.zst"):
+        for p in root.glob(pattern):
+            if not p.is_file():
+                continue
+            key = (str(p.parent), _strip_suffixes(p.name))
+            prev = by_stem.get(key)
+            if prev is None or (fileio.is_compressed(str(prev)) and not fileio.is_compressed(str(p))):
+                by_stem[key] = p
+    return list(by_stem.values())
+
+
 def discover(
     claude_root: Optional[str] = None, codex_root: Optional[str] = None
 ) -> List[SessionRef]:
     refs: List[SessionRef] = []
 
     cr = Path(claude_root) if claude_root else default_claude_root()
-    if cr.exists():
+    if cr.is_dir():
+        # Exactly one level of project directories: subagent transcripts nested
+        # deeper are intentionally not matched.
         for p in cr.glob("*/*.jsonl"):
             if p.is_file():
                 refs.append(SessionRef(claude_code.SOURCE, str(p), p.stat().st_mtime))
 
     xr = Path(codex_root) if codex_root else default_codex_root()
-    if xr.exists():
-        for p in xr.glob("**/rollout-*.jsonl"):
-            if p.is_file():
-                refs.append(SessionRef(codex.SOURCE, str(p), p.stat().st_mtime))
+    codex_dirs = [xr]
+    if not codex_root:
+        codex_dirs.append(xr.parent / "archived_sessions")
+    seen = set()
+    for d in codex_dirs:
+        if not d.is_dir():
+            continue
+        for p in _codex_files(d):
+            stem = _strip_suffixes(p.name)
+            if stem in seen:  # same rollout in sessions/ and archived_sessions/
+                continue
+            seen.add(stem)
+            refs.append(SessionRef(codex.SOURCE, str(p), p.stat().st_mtime))
 
     refs.sort(key=lambda r: r.mtime, reverse=True)
     return refs
+
+
+def load_safely(ref: SessionRef, warn: Optional[TextIO] = None) -> Optional[Session]:
+    """Parse one session; on failure print one warning line and return None."""
+    try:
+        return ref.load()
+    except fileio.DecompressorUnavailable:
+        raise
+    except Exception as e:  # noqa: BLE001 - one bad file must not abort a listing
+        print(
+            f"reforge: skipping unreadable session file {ref.filename}: {type(e).__name__}: {e}",
+            file=warn or sys.stderr,
+        )
+        return None
 
 
 def find(session_id: str, refs: Optional[List[SessionRef]] = None) -> Optional[SessionRef]:

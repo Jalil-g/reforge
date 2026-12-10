@@ -12,11 +12,12 @@ import argparse
 import sys
 from typing import List, Optional, Sequence, Tuple
 
-from . import __version__, discovery
+from . import __version__, discovery, fileio
 from .distill import distill, write_bundle
 from .models import Session
 
 LIST_HEADERS = ("SOURCE", "DATE", "PROJECT", "PROMPTS", "ID", "TITLE")
+COMPRESSED_MARKER = "(zstd-compressed: cannot read)"
 
 
 def _short_id(session_id: str) -> str:
@@ -42,7 +43,17 @@ def build_list_rows(
     for ref in refs:
         if source and ref.source != source:
             continue
-        s = ref.load()
+        try:
+            s = discovery.load_safely(ref)
+        except fileio.DecompressorUnavailable:
+            rows.append(
+                (ref.source, "—", "—", "?", _short_id(ref.stem), COMPRESSED_MARKER)
+            )
+            if limit is not None and len(rows) >= limit:
+                break
+            continue
+        if s is None:
+            continue
         rows.append(
             (
                 s.source,
@@ -78,6 +89,13 @@ def cmd_list(args: argparse.Namespace) -> int:
         return 0
     print(_render_table(LIST_HEADERS, rows))
     print(f"\n{len(rows)} session(s).")
+    unreadable = sum(1 for r in rows if r[-1] == COMPRESSED_MARKER)
+    if unreadable:
+        print(
+            f"{unreadable} Codex session(s) are zstd-compressed and no decompressor was found; "
+            "install `zstd` or `pip install 'reforge[zstd]'`.",
+            file=sys.stderr,
+        )
     return 0
 
 

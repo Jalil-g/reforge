@@ -17,6 +17,9 @@ dependencies = []
 [project.optional-dependencies]
 # `pip install -e .[enrich]` to enable optional Claude-powered spec enrichment.
 enrich = ["anthropic>=0.40"]
+# `pip install -e .[zstd]` to read compressed Codex rollouts (*.jsonl.zst) on
+# Python < 3.14 without the `zstd` command-line tool.
+zstd = ["zstandard"]
 
 [project.scripts]
 reforge = "reforge.cli:main"
