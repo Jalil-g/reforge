@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import List, Optional, Tuple
 
 from .models import ASSISTANT, PROMPT, TOOL_RESULT, Session
 from .redaction import redact
@@ -32,6 +32,33 @@ class Lesson:
     tool: str
     error: str
     fix_hint: str = ""
+    tool_input: str = ""
+    count: int = 1
+
+
+# Failed tool results that are not model mistakes: the user declined a call or
+# a permission prompt, or the harness refused because a precondition was not
+# met. Matched case-insensitively against the result text.
+NON_LESSON_PHRASES = (
+    "user doesn't want to proceed",
+    "user doesn't want to take this action",
+    "was rejected",
+    "requires approval",
+    "permission for this command was denied",
+    "permission for this action was denied",
+    "permission to use",
+    "auto mode classifier",
+    "file has not been read yet",
+    "string to replace not found",
+    "of the string to replace",
+    "file has been modified since read",
+    "tool call interrupted",
+)
+
+
+def _is_non_lesson(text: str) -> bool:
+    t = (text or "").lower()
+    return any(p in t for p in NON_LESSON_PHRASES)
 
 
 @dataclass
@@ -70,11 +97,17 @@ def _slug(session: Session) -> str:
     return f"{safe}-{sid}"
 
 
-def mine_lessons(session: Session) -> List[Lesson]:
+def _mine(session: Session) -> Tuple[List[Lesson], int]:
+    """Lessons plus the number of failed results skipped as non-lessons."""
     events = session.events
     lessons: List[Lesson] = []
+    skipped = 0
+    last_key: Optional[tuple] = None
     for i, e in enumerate(events):
         if not (e.kind == TOOL_RESULT and e.is_error):
+            continue
+        if _is_non_lesson(e.text):
+            skipped += 1
             continue
         fix = ""
         for j in range(i + 1, min(i + 1 + _FIX_LOOKAHEAD, len(events))):
@@ -85,16 +118,33 @@ def mine_lessons(session: Session) -> List[Lesson]:
             if nxt.kind == ASSISTANT and nxt.text.strip():
                 fix = "model then noted: " + _one_line(redact(nxt.text), 160)
                 break
-        lessons.append(
-            Lesson(
-                tool=e.tool_name or "tool",
-                error=_one_line(redact(e.text), 240),
-                fix_hint=fix,
-            )
+        lesson = Lesson(
+            tool=e.tool_name or "tool",
+            error=_one_line(redact(e.text), 240),
+            fix_hint=fix,
+            tool_input=_one_line(redact(e.tool_input), 200),
         )
+        key = (lesson.tool, lesson.tool_input, (e.text or "").strip().split("\n", 1)[0])
+        if lessons and key == last_key:
+            lessons[-1].count += 1  # the same failure repeated back to back
+            lessons[-1].fix_hint = lesson.fix_hint or lessons[-1].fix_hint
+            continue
         if len(lessons) >= _MAX_LESSONS:
             break
-    return lessons
+        lessons.append(lesson)
+        last_key = key
+    return lessons, skipped
+
+
+def mine_lessons(session: Session) -> List[Lesson]:
+    return _mine(session)[0]
+
+
+def _code(text: str) -> str:
+    """Inline code span that survives backticks inside `text`."""
+    if "`" not in text:
+        return f"`{text}`"
+    return f"`` {text} ``"
 
 
 def _first_request(session: Session) -> str:
@@ -152,7 +202,7 @@ def build_spec_md(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_C
 
 
 def build_lessons_md(session: Session) -> str:
-    lessons = mine_lessons(session)
+    lessons, skipped = _mine(session)
     lines = [
         "# Lessons from the previous build",
         "",
@@ -165,15 +215,22 @@ def build_lessons_md(session: Session) -> str:
             "_No tool errors were recorded in this session. Nothing to avoid here —",
             "lean on the spec's ordered requests for intent._",
         ]
-        return "\n".join(lines).rstrip() + "\n"
-
-    lines.append(f"## Errors encountered ({len(lessons)})")
-    lines.append("")
-    for i, l in enumerate(lessons, 1):
-        lines.append(f"{i}. **`{l.tool}` failed** — {l.error}")
-        if l.fix_hint:
-            lines.append(f"   - {l.fix_hint}")
+    else:
+        lines.append(f"## Errors encountered ({len(lessons)})")
         lines.append("")
+        for i, l in enumerate(lessons, 1):
+            what = f": {_code(l.tool_input)}" if l.tool_input else ""
+            times = f" (x{l.count})" if l.count > 1 else ""
+            lines.append(f"{i}. **`{l.tool}` failed**{what}{times} — {l.error}")
+            if l.fix_hint:
+                lines.append(f"   - {l.fix_hint}")
+            lines.append("")
+    if skipped:
+        lines += [
+            "",
+            f"_{skipped} failed tool call(s) not listed: declined by the user, denied by a "
+            "permission check, or refused by the harness before running._",
+        ]
     return "\n".join(lines).rstrip() + "\n"
 
 

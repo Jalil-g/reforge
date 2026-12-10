@@ -110,6 +110,49 @@ class LongPromptTest(unittest.TestCase):
         self.assertIn("- Dates: 2026-12-01 to 2026-12-03 · 2 prompt(s)", D.build_spec_md(s))
 
 
+class LessonQualityTest(unittest.TestCase):
+    def test_current_claude_fixture_names_tool_and_command(self):
+        s = claude_code.parse_file(os.path.join(FIX, "claude_code_2026_12.jsonl"))
+        lessons = D.build_lessons_md(s)
+        self.assertIn("**`Bash` failed**: `pytest -q` — Exit code 1", lessons)
+        # "String to replace not found" is a harness precondition, not a lesson.
+        self.assertIn("Errors encountered (1)", lessons)
+        self.assertIn("1 failed tool call(s) not listed", lessons)
+
+    def test_current_codex_fixture_names_command(self):
+        s = codex.parse_file(os.path.join(FIX, "codex_2026_12.jsonl"))
+        lessons = D.build_lessons_md(s)
+        self.assertIn("**`shell` failed**: `python scrape.py` — Exit code 1", lessons)
+        self.assertIn("**`github.get_repo` failed**", lessons)
+        self.assertNotIn("`tool` failed", lessons)
+
+    def test_declined_tool_call_is_not_a_lesson(self):
+        s = Session(session_id="d", source="claude-code")
+        s.add(Event(TOOL_RESULT, tool_name="Bash", tool_input="rm -rf build", is_error=True,
+                    text="The user doesn't want to proceed with this tool use. The tool use was rejected."))
+        lessons = D.build_lessons_md(s)
+        self.assertIn("No tool errors", lessons)
+        self.assertNotIn("rm -rf build", lessons)
+        self.assertIn("1 failed tool call(s) not listed", lessons)
+
+    def test_identical_consecutive_failures_collapse(self):
+        s = Session(session_id="r", source="codex")
+        for _ in range(3):
+            s.add(Event(TOOL_RESULT, tool_name="shell", tool_input="npm test", is_error=True,
+                        text="Exit code 1\nnpm ERR! missing script: test"))
+        s.add(Event(TOOL_RESULT, tool_name="shell", tool_input="npm run build", is_error=True,
+                    text="Exit code 2\nboom"))
+        lessons = D.build_lessons_md(s)
+        self.assertIn("Errors encountered (2)", lessons)
+        self.assertEqual(lessons.count("`npm test`"), 1)
+        self.assertIn("`npm test` (x3)", lessons)
+
+    def test_backticks_in_input_do_not_break_markdown(self):
+        s = Session(session_id="b", source="codex")
+        s.add(Event(TOOL_RESULT, tool_name="shell", tool_input="echo `date`", is_error=True, text="boom"))
+        self.assertIn("`` echo `date` ``", D.build_lessons_md(s))
+
+
 class NoErrorsTest(unittest.TestCase):
     def test_lessons_handles_clean_session(self):
         s = Session(session_id="clean-1", source="codex")

@@ -38,6 +38,7 @@ def build_list_rows(
     refs: Sequence[discovery.SessionRef],
     source: Optional[str] = None,
     limit: Optional[int] = None,
+    include_subagents: bool = False,
 ) -> List[Tuple[str, ...]]:
     rows: List[Tuple[str, ...]] = []
     for ref in refs:
@@ -52,7 +53,7 @@ def build_list_rows(
             if limit is not None and len(rows) >= limit:
                 break
             continue
-        if s is None:
+        if s is None or (s.is_subagent and not include_subagents):
             continue
         rows.append(
             (
@@ -83,7 +84,9 @@ def _render_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
 
 def cmd_list(args: argparse.Namespace) -> int:
     refs = discovery.discover(args.claude_root, args.codex_root)
-    rows = build_list_rows(refs, source=args.source, limit=args.limit)
+    rows = build_list_rows(
+        refs, source=args.source, limit=args.limit, include_subagents=args.include_subagents
+    )
     if not rows:
         print("No sessions found. (Looked in ~/.claude/projects and ~/.codex/sessions.)")
         return 0
@@ -144,6 +147,11 @@ def build_parser() -> argparse.ArgumentParser:
     lp = sub.add_parser("list", help="List discovered sessions, newest first.")
     lp.add_argument("--source", choices=["claude-code", "codex"], help="Filter by tool.")
     lp.add_argument("--limit", type=int, help="Show at most N sessions.")
+    lp.add_argument(
+        "--include-subagents",
+        action="store_true",
+        help="Also list Codex threads spawned by another agent (hidden by default).",
+    )
     lp.add_argument("--claude-root", help="Override Claude Code projects dir.")
     lp.add_argument("--codex-root", help="Override Codex sessions dir.")
     lp.set_defaults(func=cmd_list)

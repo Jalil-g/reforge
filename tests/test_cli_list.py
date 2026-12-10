@@ -69,3 +69,23 @@ class CliListTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SubagentListTest(unittest.TestCase):
+    def test_codex_subagent_threads_hidden_unless_requested(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            day = Path(tmp) / "codex" / "2026" / "12" / "01"
+            day.mkdir(parents=True)
+            shutil.copy(os.path.join(FIX, "codex_2026_12.jsonl"),
+                        day / "rollout-2026-12-01T09-00-00-01a2-aaaa.jsonl")
+            (day / "rollout-2026-12-01T09-05-00-sub-1.jsonl").write_text(
+                '{"type":"session_meta","payload":{"id":"sub-1","cwd":"/Users/dev/scraper",'
+                '"source":{"subagent":{"thread_spawn":{"parent_thread_id":"01a2-aaaa"}}}}}\n',
+                encoding="utf-8",
+            )
+            refs = discovery.discover(str(Path(tmp) / "none"), str(Path(tmp) / "codex"))
+            self.assertEqual(len(cli.build_list_rows(refs)), 1)
+            self.assertEqual(len(cli.build_list_rows(refs, include_subagents=True)), 2)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
