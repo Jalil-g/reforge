@@ -65,6 +65,8 @@ pipx install git+https://github.com/Jalil-g/reforge
 
 # or from a clone
 git clone https://github.com/Jalil-g/reforge && cd reforge
+python3 -m venv .venv && . .venv/bin/activate
+pip install --upgrade pip   # macOS's bundled pip 21 cannot do editable installs of this project
 pip install -e .            # add [zstd] and/or [enrich] as needed
 python3 -m reforge list     # also works without installing, from the clone
 ```

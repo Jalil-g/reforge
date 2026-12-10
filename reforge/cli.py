@@ -261,19 +261,25 @@ def _enrich(bundle, dest: str, args: argparse.Namespace) -> int:
     from .enrich import (
         EnrichmentFailed,
         EnrichmentUnavailable,
+        _default_client,
         enrich_markdown,
         payload_chars,
         resolve_model,
     )
 
     model = resolve_model(args.model)
+    try:
+        client = _default_client()
+    except EnrichmentUnavailable as e:
+        print(f"reforge: enrichment skipped: {e}", file=sys.stderr)
+        return EXIT_ENRICH_FAILED
     print(
         f"Sending the redacted bundle to the Anthropic API (model {model}, "
         f"{payload_chars(bundle):,} characters)...",
         file=sys.stderr,
     )
     try:
-        result = enrich_markdown(bundle, model=model)
+        result = enrich_markdown(bundle, model=model, client=client)
     except EnrichmentUnavailable as e:
         print(f"reforge: enrichment skipped: {e}", file=sys.stderr)
         return EXIT_ENRICH_FAILED
