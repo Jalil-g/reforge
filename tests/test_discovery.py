@@ -64,3 +64,37 @@ class DiscoveryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodexTitleIndexTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.home = Path(self.tmp) / ".codex"
+        day = self.home / "sessions" / "2026" / "12" / "01"
+        day.mkdir(parents=True)
+        shutil.copy(
+            os.path.join(FIX, "codex_2026_12.jsonl"),
+            day / "rollout-2026-12-01T09-00-00-01a2-aaaa.jsonl",
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _load(self):
+        refs = discovery.discover(str(Path(self.tmp) / "none"), str(self.home / "sessions"))
+        self.assertEqual(len(refs), 1)
+        self.assertEqual(refs[0].id_hint, "01a2-aaaa")
+        return refs[0].load()
+
+    def test_title_from_session_index(self):
+        (self.home / "session_index.jsonl").write_text(
+            '{"id":"01a2-aaaa","thread_name":"Old name","updated_at":"2026-12-01T09:00:00Z"}\n'
+            "not json\n"
+            '{"id":"01a2-aaaa","thread_name":"CSV scraper","updated_at":"2026-12-01T10:00:00Z"}\n'
+            '{"id":"other","thread_name":"Unrelated"}\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(self._load().title, "CSV scraper")
+
+    def test_missing_index_is_fine(self):
+        self.assertIsNone(self._load().title)

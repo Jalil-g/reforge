@@ -81,3 +81,84 @@ class OutputErrorHeuristicTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CURRENT = os.path.join(os.path.dirname(__file__), "fixtures", "codex_2026_12.jsonl")
+
+
+class CurrentFormatTest(unittest.TestCase):
+    """Codex CLI 0.17x (late 2026) record shapes; synthetic values."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.session = codex.parse_file(CURRENT)
+
+    def test_first_session_meta_wins(self):
+        self.assertEqual(self.session.session_id, "01a2-aaaa")
+        self.assertEqual(self.session.cwd, "/Users/dev/scraper")
+        self.assertFalse(self.session.is_subagent)
+
+    def test_injected_messages_excluded_question_reply_unwrapped(self):
+        self.assertEqual(
+            self.session.prompts,
+            ["Scrape the site and save to CSV", "Use requests, not httpx"],
+        )
+
+    def test_failures_prefer_item_completed_within_a_turn(self):
+        errs = self.session.tool_errors()
+        self.assertEqual(
+            [(e.tool_name, e.tool_input) for e in errs],
+            [
+                ("shell", "python scrape.py"),
+                ("shell", "pytest -q"),
+                ("shell", "make lint"),
+                ("github.get_repo", '{"repo": "dev/scraper"}'),
+            ],
+        )
+        self.assertIn("Exit code 1", errs[0].text)
+        self.assertIn("Not Found", errs[3].text)
+
+    def test_list_output_is_joined_text_not_repr(self):
+        results = [e for e in self.session.events if e.kind == TOOL_RESULT]
+        self.assertTrue(results[0].text.startswith("Script failed"))
+
+    def test_tool_input_summary_from_arguments(self):
+        uses = {e.tool_id: e for e in self.session.events if e.kind == TOOL_USE}
+        self.assertEqual(uses["c2"].tool_input, "pytest -q")
+        self.assertEqual(uses["c3"].tool_input, "make lint")
+
+    def test_subagent_flag(self):
+        s = codex.parse_lines(
+            ['{"type":"session_meta","payload":{"id":"sub-1","source":{"subagent":{"parent":"x"}}}}'],
+        )
+        self.assertTrue(s.is_subagent)
+
+
+class CurrentOutputShapesTest(unittest.TestCase):
+    """Each tool-output shape seen in current rollouts, without item_completed."""
+
+    def test_failure_shapes(self):
+        for out in (
+            "Script failed\nWall time 0.4 seconds\nOutput:\nboom",
+            "Exit code: 1\nWall time: 0.2 seconds\nOutput:\nboom",
+            '{"output":"boom","metadata":{"exit_code":2,"duration_seconds":0.1}}',
+            "Wall time: 0.5 seconds\nProcess exited with code 3\nOutput:\n",
+        ):
+            self.assertTrue(codex._output_is_error(out), out)
+
+    def test_success_shapes(self):
+        for out in (
+            "Script completed\nWall time 0.4 seconds\nOutput:\nTraceback (most recent call last) in a log",
+            "Exit code: 0\nWall time: 0.2 seconds\nOutput:\nok",
+            '{"output":"ok","metadata":{"exit_code":0,"duration_seconds":0.1}}',
+            "Wall time: 0.5 seconds\nOutput:\nall good",
+        ):
+            self.assertFalse(codex._output_is_error(out), out)
+
+    def test_output_errors_used_when_no_item_completed(self):
+        lines = [
+            '{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"c1","arguments":"{\\"cmd\\":\\"pytest\\"}"}}',
+            '{"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"Exit code: 1\\nOutput:\\nboom"}}',
+        ]
+        errs = codex.parse_lines(lines).tool_errors()
+        self.assertEqual([(e.tool_name, e.tool_input) for e in errs], [("exec_command", "pytest")])

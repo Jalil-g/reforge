@@ -13,10 +13,12 @@ an unreadable file into a one-line warning instead of an exception.
 """
 from __future__ import annotations
 
+import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, TextIO
+from typing import Dict, List, Optional, TextIO
 
 from . import fileio
 from .models import Session
@@ -39,6 +41,29 @@ def _strip_suffixes(name: str) -> str:
     return name
 
 
+_ROLLOUT_ID_RE = re.compile(r"^rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-(.+)$")
+
+
+def load_codex_titles(codex_home: Path) -> Dict[str, str]:
+    """Map session id -> thread name from ``<codex home>/session_index.jsonl``.
+
+    A missing or malformed file is not an error; later lines win.
+    """
+    titles: Dict[str, str] = {}
+    try:
+        lines = fileio.read_lines(str(codex_home / "session_index.jsonl"))
+    except OSError:
+        return titles
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and isinstance(rec.get("id"), str) and rec.get("thread_name"):
+            titles[rec["id"]] = str(rec["thread_name"])
+    return titles
+
+
 @dataclass
 class SessionRef:
     """A discovered session file we haven't parsed yet."""
@@ -46,6 +71,17 @@ class SessionRef:
     source: str
     path: str
     mtime: float
+    # Title known without parsing (Codex: from session_index.jsonl).
+    title_hint: Optional[str] = None
+
+    @property
+    def id_hint(self) -> str:
+        """The session id as encoded in the file name."""
+        if self.source == codex.SOURCE:
+            m = _ROLLOUT_ID_RE.match(self.stem)
+            if m:
+                return m.group(1)
+        return self.stem
 
     @property
     def filename(self) -> str:
@@ -64,7 +100,10 @@ class SessionRef:
         if self.source == claude_code.SOURCE:
             return claude_code.parse_file(self.path)
         if self.source == codex.SOURCE:
-            return codex.parse_file(self.path)
+            session = codex.parse_file(self.path)
+            if not session.title and self.title_hint:
+                session.title = self.title_hint
+            return session
         raise ValueError(f"unknown source: {self.source!r}")
 
 
@@ -100,6 +139,8 @@ def discover(
     codex_dirs = [xr]
     if not codex_root:
         codex_dirs.append(xr.parent / "archived_sessions")
+    codex_home = xr.parent if xr.name == "sessions" else xr
+    titles = load_codex_titles(codex_home) if any(d.is_dir() for d in codex_dirs) else {}
     seen = set()
     for d in codex_dirs:
         if not d.is_dir():
@@ -109,7 +150,9 @@ def discover(
             if stem in seen:  # same rollout in sessions/ and archived_sessions/
                 continue
             seen.add(stem)
-            refs.append(SessionRef(codex.SOURCE, str(p), p.stat().st_mtime))
+            ref = SessionRef(codex.SOURCE, str(p), p.stat().st_mtime)
+            ref.title_hint = titles.get(ref.id_hint)
+            refs.append(ref)
 
     refs.sort(key=lambda r: r.mtime, reverse=True)
     return refs
