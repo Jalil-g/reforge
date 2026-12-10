@@ -217,11 +217,11 @@ def parse_lines(
             for ev in _assistant_events(rec, session, tools):
                 session.add(ev)
 
-    # A resumed or forked session carries several sessionId values. The file's
-    # own id (its name) is canonical; fall back to the first id in the file.
-    if not (fallback_id and (fallback_id in session_ids or not session_ids)):
-        if session_ids:
-            session.session_id = session_ids[0]
+    # A resumed or forked session carries several sessionId values (in real
+    # logs the file's own id is always among them). The file name is the
+    # canonical id; without one, use the first id in the file.
+    if not fallback_id and session_ids:
+        session.session_id = session_ids[0]
     # Most frequent cwd: sessions that cd around still map to their project.
     if cwds:
         session.cwd = cwds.most_common(1)[0][0]

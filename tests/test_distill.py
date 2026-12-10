@@ -40,7 +40,7 @@ class SpecFromClaudeFixtureTest(unittest.TestCase):
         self.assertIn("fix the syntax error", lessons)
 
     def test_slug_includes_project_and_id(self):
-        self.assertEqual(self.bundle.slug, "todo-sess-123")
+        self.assertEqual(self.bundle.slug, "todo-claude_c")
 
 
 class LessonsFromCodexFixtureTest(unittest.TestCase):

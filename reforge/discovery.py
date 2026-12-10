@@ -172,16 +172,53 @@ def load_safely(ref: SessionRef, warn: Optional[TextIO] = None) -> Optional[Sess
         return None
 
 
+class AmbiguousSessionId(LookupError):
+    """More than one session matches an id prefix."""
+
+    def __init__(self, session_id: str, candidates: List[SessionRef]):
+        super().__init__(f"{session_id!r} matches {len(candidates)} sessions")
+        self.session_id = session_id
+        self.candidates = candidates
+
+
+def match(session_id: str, refs: List[SessionRef]) -> List[SessionRef]:
+    """Sessions whose id starts with `session_id`. An exact id match wins.
+
+    Ids come from file names (the Claude Code session id, the id at the end of
+    a Codex rollout name). Only if none matches are files parsed to compare
+    their canonical ids.
+    """
+    session_id = session_id.strip()
+    if not session_id:
+        return []
+    exact = [r for r in refs if r.id_hint == session_id]
+    if exact:
+        return exact
+    hits = [r for r in refs if r.id_hint.startswith(session_id)]
+    if hits:
+        return hits
+    exact, hits = [], []
+    for r in refs:
+        try:
+            sid = r.load().session_id
+        except Exception:  # noqa: BLE001 - unreadable files cannot match
+            continue
+        if sid == session_id:
+            exact.append(r)
+        elif sid.startswith(session_id):
+            hits.append(r)
+    return exact or hits
+
+
 def find(session_id: str, refs: Optional[List[SessionRef]] = None) -> Optional[SessionRef]:
-    """Locate one session by id (full or prefix). Cheap filename match first,
-    then fall back to parsing and comparing the canonical session id."""
+    """Locate one session by id or id prefix.
+
+    Returns None when nothing matches and raises `AmbiguousSessionId` when a
+    prefix matches several sessions.
+    """
     if refs is None:
         refs = discover()
-    for r in refs:
-        if session_id in r.filename:
-            return r
-    for r in refs:
-        sid = r.load().session_id
-        if sid == session_id or sid.startswith(session_id):
-            return r
-    return None
+    found = match(session_id, refs)
+    if len(found) > 1:
+        raise AmbiguousSessionId(session_id, found)
+    return found[0] if found else None

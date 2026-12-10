@@ -15,7 +15,7 @@ class ClaudeCodeParserTest(unittest.TestCase):
     def test_source_and_metadata(self):
         s = self.session
         self.assertEqual(s.source, "claude-code")
-        self.assertEqual(s.session_id, "sess-123")
+        self.assertEqual(s.session_id, "claude_code_sample")  # the file name
         self.assertEqual(s.cwd, "/Users/dev/Code_Repos/todo")
         self.assertEqual(s.project_name, "todo")
         self.assertEqual(s.git_branch, "main")
@@ -110,8 +110,9 @@ class CurrentFormatTest(unittest.TestCase):
     def test_most_frequent_cwd_wins(self):
         self.assertEqual(self.session.cwd, "/Users/dev/proj")
 
-    def test_id_is_first_session_id_when_filename_is_not_an_id(self):
-        self.assertEqual(self.session.session_id, "s1")
+    def test_id_is_first_session_id_without_a_file_name(self):
+        with open(CURRENT, encoding="utf-8") as f:
+            self.assertEqual(claude_code.parse_lines(f.read().split("\n")).session_id, "s1")
 
     def test_id_is_filename_stem_when_file_has_several_ids(self):
         with open(CURRENT, encoding="utf-8") as f:
