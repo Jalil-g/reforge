@@ -112,7 +112,9 @@ def cmd_distill(args: argparse.Namespace) -> int:
         )
         return 2
     session = ref.load()
-    bundle = distill(session, max_prompt_chars=args.max_prompt_chars)
+    bundle = distill(
+        session, max_prompt_chars=args.max_prompt_chars, redact_terms=args.redact_term or ()
+    )
     dest = write_bundle(bundle, args.out)
     print(f"Wrote spec bundle to {dest}/")
     print("  - spec.md     (the brief: goal + requests in order)")
@@ -171,6 +173,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help=f"Cut each prompt in spec.md after N characters, with a marker "
         f"(default: {DEFAULT_MAX_PROMPT_CHARS}; 0 = no limit).",
+    )
+    dp.add_argument(
+        "--redact-term",
+        action="append",
+        metavar="TEXT",
+        help="Also mask TEXT (a name, handle, client...) wherever it appears as a word. "
+        "Repeatable. Your OS username is always masked.",
     )
     dp.add_argument(
         "--enrich",

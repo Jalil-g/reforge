@@ -153,6 +153,26 @@ class LessonQualityTest(unittest.TestCase):
         self.assertIn("`` echo `date` ``", D.build_lessons_md(s))
 
 
+class RedactionInBundleTest(unittest.TestCase):
+    def test_username_never_reaches_slug_or_files(self):
+        from unittest import mock
+
+        from reforge import redaction
+
+        s = Session(session_id="abcdef1234", source="claude-code", cwd="/Users/zedtester/zedtester")
+        s.add(Event(PROMPT, text="read ~/.claude/projects/-Users-zedtester-app/s.jsonl for zedtester"))
+        with mock.patch.object(redaction, "_DEFAULT_USERNAMES", ["zedtester"]):
+            b = D.distill(s, redact_terms=["Acme"])
+        for part in (b.slug, b.spec_md, b.lessons_md):
+            self.assertNotIn("zedtester", part.lower())
+        self.assertEqual(b.slug, "user-abcdef12")
+
+    def test_redact_terms_applied(self):
+        s = Session(session_id="t1", source="codex")
+        s.add(Event(PROMPT, text="build the Acme portal"))
+        self.assertNotIn("Acme", D.distill(s, redact_terms=["Acme"]).spec_md)
+
+
 class NoErrorsTest(unittest.TestCase):
     def test_lessons_handles_clean_session(self):
         s = Session(session_id="clean-1", source="codex")

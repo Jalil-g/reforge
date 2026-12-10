@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from .models import ASSISTANT, PROMPT, TOOL_RESULT, Session
 from .redaction import redact
@@ -90,14 +90,14 @@ def _prompt_block(text: str) -> List[str]:
     return [fence + "text", text, fence]
 
 
-def _slug(session: Session) -> str:
-    base = redact(session.project_name or session.session_id[:8] or "session")
+def _slug(session: Session, terms: Sequence[str] = ()) -> str:
+    base = redact(session.project_name or session.session_id[:8] or "session", extra_terms=terms)
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", base).strip("-").lower() or "session"
     sid = session.session_id[:8] or "00000000"
     return f"{safe}-{sid}"
 
 
-def _mine(session: Session) -> Tuple[List[Lesson], int]:
+def _mine(session: Session, terms: Sequence[str] = ()) -> Tuple[List[Lesson], int]:
     """Lessons plus the number of failed results skipped as non-lessons."""
     events = session.events
     lessons: List[Lesson] = []
@@ -113,16 +113,16 @@ def _mine(session: Session) -> Tuple[List[Lesson], int]:
         for j in range(i + 1, min(i + 1 + _FIX_LOOKAHEAD, len(events))):
             nxt = events[j]
             if nxt.kind == PROMPT and nxt.text.strip():
-                fix = "user then asked: " + _one_line(redact(nxt.text), 160)
+                fix = "user then asked: " + _one_line(redact(nxt.text, extra_terms=terms), 160)
                 break
             if nxt.kind == ASSISTANT and nxt.text.strip():
-                fix = "model then noted: " + _one_line(redact(nxt.text), 160)
+                fix = "model then noted: " + _one_line(redact(nxt.text, extra_terms=terms), 160)
                 break
         lesson = Lesson(
             tool=e.tool_name or "tool",
-            error=_one_line(redact(e.text), 240),
+            error=_one_line(redact(e.text, extra_terms=terms), 240),
             fix_hint=fix,
-            tool_input=_one_line(redact(e.tool_input), 200),
+            tool_input=_one_line(redact(e.tool_input, extra_terms=terms), 200),
         )
         key = (lesson.tool, lesson.tool_input, (e.text or "").strip().split("\n", 1)[0])
         if lessons and key == last_key:
@@ -136,8 +136,8 @@ def _mine(session: Session) -> Tuple[List[Lesson], int]:
     return lessons, skipped
 
 
-def mine_lessons(session: Session) -> List[Lesson]:
-    return _mine(session)[0]
+def mine_lessons(session: Session, redact_terms: Sequence[str] = ()) -> List[Lesson]:
+    return _mine(session, redact_terms)[0]
 
 
 def _code(text: str) -> str:
@@ -147,19 +147,24 @@ def _code(text: str) -> str:
     return f"`` {text} ``"
 
 
-def _first_request(session: Session) -> str:
+def _first_request(session: Session, terms: Sequence[str] = ()) -> str:
     """Prompt 1, shortened to one line. Not a summary: it is what was typed."""
     prompts = session.prompts
     if prompts:
-        return _one_line(redact(prompts[0]), 300)
+        return _one_line(redact(prompts[0], extra_terms=terms), 300)
     return "_No typed prompts were recovered from this session._"
 
 
-def build_spec_md(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS) -> str:
+def build_spec_md(
+    session: Session,
+    max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS,
+    redact_terms: Sequence[str] = (),
+) -> str:
+    terms = redact_terms
     prompts = session.prompts
     models = ", ".join(session.models) or "an unknown model"
     date = (session.started_at or "")[:10] or "unknown date"
-    header = redact(session.title or session.project_name or "Untitled build")
+    header = redact(session.title or session.project_name or "Untitled build", extra_terms=terms)
 
     lines = [
         f"# Build spec: {header}",
@@ -173,14 +178,15 @@ def build_spec_md(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_C
     lines += [
         "## First request",
         "",
-        _first_request(session),
+        _first_request(session, terms),
         "",
         f"## Requests, in order ({len(prompts)})",
         "",
     ]
     if prompts:
         for i, p in enumerate(prompts, 1):
-            lines += [f"### {i}.", ""] + _prompt_block(_cap(redact(p).strip("\n"), max_prompt_chars)) + [""]
+            text = _cap(redact(p, extra_terms=terms).strip("\n"), max_prompt_chars)
+            lines += [f"### {i}.", ""] + _prompt_block(text) + [""]
     else:
         lines += ["_No typed prompts were recovered from this session._", ""]
     lines += [
@@ -189,9 +195,9 @@ def build_spec_md(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_C
         f"- Source: `{session.source}` · session `{session.session_id[:8]}`",
     ]
     if session.project_name:
-        lines.append(f"- Project: `{redact(session.project_name)}`")
+        lines.append(f"- Project: `{redact(session.project_name, extra_terms=terms)}`")
     if session.git_branch:
-        lines.append(f"- Branch: `{redact(session.git_branch)}`")
+        lines.append(f"- Branch: `{redact(session.git_branch, extra_terms=terms)}`")
     start = (session.started_at or "")[:10]
     end = (session.ended_at or "")[:10]
     if start:
@@ -201,8 +207,8 @@ def build_spec_md(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_C
     return "\n".join(lines).rstrip() + "\n"
 
 
-def build_lessons_md(session: Session) -> str:
-    lessons, skipped = _mine(session)
+def build_lessons_md(session: Session, redact_terms: Sequence[str] = ()) -> str:
+    lessons, skipped = _mine(session, redact_terms)
     lines = [
         "# Lessons from the previous build",
         "",
@@ -234,11 +240,17 @@ def build_lessons_md(session: Session) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def distill(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS) -> Bundle:
+def distill(
+    session: Session,
+    max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS,
+    redact_terms: Sequence[str] = (),
+) -> Bundle:
+    """Build the bundle. `redact_terms` are extra strings (names, handles) to
+    mask on top of the built-in redaction rules."""
     return Bundle(
-        slug=_slug(session),
-        spec_md=build_spec_md(session, max_prompt_chars=max_prompt_chars),
-        lessons_md=build_lessons_md(session),
+        slug=_slug(session, redact_terms),
+        spec_md=build_spec_md(session, max_prompt_chars=max_prompt_chars, redact_terms=redact_terms),
+        lessons_md=build_lessons_md(session, redact_terms=redact_terms),
     )
 
 
