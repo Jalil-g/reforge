@@ -251,8 +251,9 @@ def build_lessons_md(session: Session, redact_terms: Sequence[str] = ()) -> str:
                 lines.append(f"   - {l.fix_hint}")
             lines.append("")
     if skipped:
+        if lines[-1] != "":
+            lines.append("")
         lines += [
-            "",
             f"_{skipped} failed tool call(s) not listed: declined by the user, denied by a "
             "permission check, or refused by the harness before running._",
         ]
