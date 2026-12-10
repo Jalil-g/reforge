@@ -8,6 +8,7 @@ changes.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -20,6 +21,28 @@ TOOL_RESULT = "tool_result" # the result of a tool call (may be an error)
 KINDS = {PROMPT, ASSISTANT, TOOL_USE, TOOL_RESULT}
 
 
+_HOME_DIR_RE = re.compile(r"^(?:/Users|/home)/[^/]+$|^[A-Za-z]:[\\/]Users[\\/][^\\/]+$")
+_CLAUDE_WORKTREE_RE = re.compile(r"^(.*)/\.claude/worktrees/[^/]+(?:/.*)?$")
+_WORKTREE_RE = re.compile(r"^(.*)/worktrees/[^/]+$")
+
+
+def project_name_from_cwd(cwd: Optional[str]) -> Optional[str]:
+    if not cwd:
+        return None
+    path = cwd.rstrip("/\\")
+    if not path:
+        return None
+    if _HOME_DIR_RE.match(path) or path == os.path.expanduser("~").rstrip("/"):
+        return "home"
+    for rx in (_CLAUDE_WORKTREE_RE, _WORKTREE_RE):
+        m = rx.match(path)
+        if m:
+            repo = os.path.basename(m.group(1))
+            if repo and not repo.startswith("."):
+                return repo
+    return re.split(r"[/\\]", path)[-1] or None
+
+
 @dataclass
 class Event:
     """One thing that happened in a session, in order."""
@@ -28,6 +51,10 @@ class Event:
     text: str = ""
     tool_name: str = ""
     is_error: bool = False
+    # For TOOL_USE / TOOL_RESULT: the call id and a one-line input summary
+    # (e.g. the shell command or file path), so lessons can say what failed.
+    tool_id: str = ""
+    tool_input: str = ""
     timestamp: Optional[str] = None
 
     def __post_init__(self) -> None:
@@ -48,6 +75,9 @@ class Session:
     started_at: Optional[str] = None
     ended_at: Optional[str] = None
     models: List[str] = field(default_factory=list)
+    # True for Codex threads spawned by another agent: their "user" turns come
+    # from the parent agent, not from a human.
+    is_subagent: bool = False
     # Local source file path. Useful for debugging; NEVER written into a spec.
     path: Optional[str] = None
 
@@ -61,10 +91,14 @@ class Session:
 
     @property
     def project_name(self) -> Optional[str]:
-        """Best-effort project name from the working directory."""
-        if not self.cwd:
-            return None
-        return os.path.basename(self.cwd.rstrip("/")) or None
+        """Best-effort project name from the working directory.
+
+        Git worktrees created by Claude Code (``<repo>/.claude/worktrees/<name>``)
+        or kept in a ``worktrees/`` folder map back to the repository name, and a
+        session run from the home directory is called ``home`` rather than being
+        named after the OS user.
+        """
+        return project_name_from_cwd(self.cwd)
 
     def tool_errors(self) -> List[Event]:
         """Tool results that failed — raw material for the lessons layer."""
