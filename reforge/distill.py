@@ -90,11 +90,30 @@ def _prompt_block(text: str) -> List[str]:
     return [fence + "text", text, fence]
 
 
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def short_id(session_id: str) -> str:
+    """Id fragment for bundle directory names.
+
+    Codex ids are time-ordered UUIDv7s: the first 8 hex digits repeat for
+    sessions started within about a minute of each other, and forked threads
+    can share the full millisecond timestamp. Long ids therefore use their
+    first 8 characters (what `reforge list` shows) plus the last 6 (random in
+    UUID v4 and v7).
+    """
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", session_id or "").strip("-")
+    if _UUID_RE.match(safe):
+        safe = safe.lower()
+    if len(safe) > 15:
+        return f"{safe[:8]}-{safe[-6:]}"
+    return safe or "session"
+
+
 def _slug(session: Session, terms: Sequence[str] = ()) -> str:
     base = redact(session.project_name or session.session_id[:8] or "session", extra_terms=terms)
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", base).strip("-").lower() or "session"
-    sid = session.session_id[:8] or "00000000"
-    return f"{safe}-{sid}"
+    return f"{safe}-{short_id(session.session_id)}"
 
 
 def _mine(session: Session, terms: Sequence[str] = ()) -> Tuple[List[Lesson], int]:
@@ -192,7 +211,7 @@ def build_spec_md(
     lines += [
         "## Provenance",
         "",
-        f"- Source: `{session.source}` · session `{session.session_id[:8]}`",
+        f"- Source: `{session.source}` · session `{session.session_id}`",
     ]
     if session.project_name:
         lines.append(f"- Project: `{redact(session.project_name, extra_terms=terms)}`")

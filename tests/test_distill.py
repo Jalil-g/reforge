@@ -40,7 +40,14 @@ class SpecFromClaudeFixtureTest(unittest.TestCase):
         self.assertIn("fix the syntax error", lessons)
 
     def test_slug_includes_project_and_id(self):
-        self.assertEqual(self.bundle.slug, "todo-claude_c")
+        self.assertEqual(self.bundle.slug, "todo-claude_c-sample")
+
+    def test_uuid_slugs_include_random_tail(self):
+        # Codex UUIDv7 ids started in the same millisecond share their first 12 digits.
+        a = Session(session_id="01a2526b-a062-76e2-8e5b-42ff53448a43", source="codex", cwd="/x/app")
+        b = Session(session_id="01a2526b-a062-76e2-9c1d-0e2f61b07c19", source="codex", cwd="/x/app")
+        self.assertEqual(D._slug(a), "app-01a2526b-448a43")
+        self.assertNotEqual(D._slug(a), D._slug(b))
 
 
 class LessonsFromCodexFixtureTest(unittest.TestCase):
@@ -165,7 +172,7 @@ class RedactionInBundleTest(unittest.TestCase):
             b = D.distill(s, redact_terms=["Acme"])
         for part in (b.slug, b.spec_md, b.lessons_md):
             self.assertNotIn("zedtester", part.lower())
-        self.assertEqual(b.slug, "user-abcdef12")
+        self.assertEqual(b.slug, "user-abcdef1234")
 
     def test_redact_terms_applied(self):
         s = Session(session_id="t1", source="codex")
