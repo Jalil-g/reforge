@@ -13,7 +13,7 @@ import sys
 from typing import List, Optional, Sequence, Tuple
 
 from . import __version__, discovery, fileio
-from .distill import distill, write_bundle
+from .distill import DEFAULT_MAX_PROMPT_CHARS, distill, write_bundle
 from .models import Session
 
 LIST_HEADERS = ("SOURCE", "DATE", "PROJECT", "PROMPTS", "ID", "TITLE")
@@ -109,7 +109,7 @@ def cmd_distill(args: argparse.Namespace) -> int:
         )
         return 2
     session = ref.load()
-    bundle = distill(session)
+    bundle = distill(session, max_prompt_chars=args.max_prompt_chars)
     dest = write_bundle(bundle, args.out)
     print(f"Wrote spec bundle to {dest}/")
     print("  - spec.md     (the brief: goal + requests in order)")
@@ -156,6 +156,14 @@ def build_parser() -> argparse.ArgumentParser:
     dp.add_argument("-o", "--out", default="out", help="Output directory (default: out).")
     dp.add_argument("--claude-root", help="Override Claude Code projects dir.")
     dp.add_argument("--codex-root", help="Override Codex sessions dir.")
+    dp.add_argument(
+        "--max-prompt-chars",
+        type=int,
+        default=DEFAULT_MAX_PROMPT_CHARS,
+        metavar="N",
+        help=f"Cut each prompt in spec.md after N characters, with a marker "
+        f"(default: {DEFAULT_MAX_PROMPT_CHARS}; 0 = no limit).",
+    )
     dp.add_argument(
         "--enrich",
         action="store_true",

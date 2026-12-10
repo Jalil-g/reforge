@@ -2,7 +2,8 @@
 
 Output is two markdown files:
 
-* ``spec.md``    — the brief: goal + every request in order + provenance.
+* ``spec.md``    — the brief: first request + every request in full, in order,
+  + provenance.
 * ``lessons.md`` — guardrails mined from the previous build's tool failures,
   each paired (best-effort) with what happened next (the likely fix).
 
@@ -22,6 +23,8 @@ from .redaction import redact
 
 _MAX_LESSONS = 50
 _FIX_LOOKAHEAD = 6
+# Per-prompt cap in spec.md; 0 means unlimited (`--max-prompt-chars`).
+DEFAULT_MAX_PROMPT_CHARS = 8000
 
 
 @dataclass
@@ -41,6 +44,23 @@ class Bundle:
 def _one_line(text: str, limit: int) -> str:
     t = " ".join((text or "").split())
     return t if len(t) <= limit else t[: limit - 1] + "…"
+
+
+def _fence(text: str) -> str:
+    """A backtick fence longer than any backtick run inside `text`."""
+    longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
+def _cap(text: str, limit: int) -> str:
+    if limit and len(text) > limit:
+        return text[:limit].rstrip() + f"\n[... truncated, {len(text) - limit} more characters]"
+    return text
+
+
+def _prompt_block(text: str) -> List[str]:
+    fence = _fence(text)
+    return [fence + "text", text, fence]
 
 
 def _slug(session: Session) -> str:
@@ -77,14 +97,15 @@ def mine_lessons(session: Session) -> List[Lesson]:
     return lessons
 
 
-def _goal(session: Session) -> str:
+def _first_request(session: Session) -> str:
+    """Prompt 1, shortened to one line. Not a summary: it is what was typed."""
     prompts = session.prompts
     if prompts:
         return _one_line(redact(prompts[0]), 300)
-    return redact(session.title or "(no goal recovered)")
+    return "_No typed prompts were recovered from this session._"
 
 
-def build_spec_md(session: Session) -> str:
+def build_spec_md(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS) -> str:
     prompts = session.prompts
     models = ", ".join(session.models) or "an unknown model"
     date = (session.started_at or "")[:10] or "unknown date"
@@ -97,19 +118,22 @@ def build_spec_md(session: Session) -> str:
         f"> The original build used {models}. Hand this brief to the newest model",
         "> and let it plan its own implementation — `lessons.md` lists what to avoid.",
         "",
-        "## Goal",
+    ]
+    # The session title, when there is one, is the H1 above.
+    lines += [
+        "## First request",
         "",
-        _goal(session),
+        _first_request(session),
         "",
         f"## Requests, in order ({len(prompts)})",
         "",
     ]
     if prompts:
-        lines += [f"{i}. {_one_line(redact(p), 500)}" for i, p in enumerate(prompts, 1)]
+        for i, p in enumerate(prompts, 1):
+            lines += [f"### {i}.", ""] + _prompt_block(_cap(redact(p).strip("\n"), max_prompt_chars)) + [""]
     else:
-        lines.append("_No typed prompts were recovered from this session._")
+        lines += ["_No typed prompts were recovered from this session._", ""]
     lines += [
-        "",
         "## Provenance",
         "",
         f"- Source: `{session.source}` · session `{session.session_id[:8]}`",
@@ -118,6 +142,11 @@ def build_spec_md(session: Session) -> str:
         lines.append(f"- Project: `{redact(session.project_name)}`")
     if session.git_branch:
         lines.append(f"- Branch: `{redact(session.git_branch)}`")
+    start = (session.started_at or "")[:10]
+    end = (session.ended_at or "")[:10]
+    if start:
+        span = start if not end or end == start else f"{start} to {end}"
+        lines.append(f"- Dates: {span} · {len(prompts)} prompt(s)")
     lines.append(f"- Original model(s): {models}")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -148,10 +177,10 @@ def build_lessons_md(session: Session) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def distill(session: Session) -> Bundle:
+def distill(session: Session, max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS) -> Bundle:
     return Bundle(
         slug=_slug(session),
-        spec_md=build_spec_md(session),
+        spec_md=build_spec_md(session, max_prompt_chars=max_prompt_chars),
         lessons_md=build_lessons_md(session),
     )
 
