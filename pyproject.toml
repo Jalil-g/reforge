@@ -16,7 +16,9 @@ dependencies = []
 
 [project.optional-dependencies]
 # `pip install -e .[enrich]` to enable optional Claude-powered spec enrichment.
-enrich = ["anthropic>=0.40"]
+# 0.78 is the first SDK release with adaptive thinking and output_config; it
+# and later 0.x releases support Python 3.9, 1.x and 2.x need Python 3.10+.
+enrich = ["anthropic>=0.78"]
 # `pip install -e .[zstd]` to read compressed Codex rollouts (*.jsonl.zst) on
 # Python < 3.14 without the `zstd` command-line tool.
 zstd = ["zstandard"]

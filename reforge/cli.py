@@ -10,11 +10,16 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from . import __version__, discovery, fileio
 from .distill import DEFAULT_MAX_PROMPT_CHARS, distill, write_bundle
+from .enrich import DEFAULT_MODEL, MODEL_ENV_VAR
 from .models import Session
+
+# distill --enrich: the base bundle was written but enrichment did not happen.
+EXIT_ENRICH_FAILED = 3
 
 LIST_HEADERS = ("SOURCE", "DATE", "PROJECT", "PROMPTS", "ID", "TITLE")
 COMPRESSED_MARKER = "(zstd-compressed: cannot read)"
@@ -121,20 +126,50 @@ def cmd_distill(args: argparse.Namespace) -> int:
     print("  - lessons.md  (guardrails from the previous build's failures)")
 
     if getattr(args, "enrich", False):
-        from pathlib import Path
+        return _enrich(bundle, dest, args)
+    return 0
 
-        from .enrich import EnrichmentUnavailable, enrich_markdown
 
-        try:
-            # The bundle is already redacted; --enrich sends it to the Claude API.
-            enriched = enrich_markdown(bundle, model=args.model)
-        except EnrichmentUnavailable as e:
-            print(f"  (enrichment skipped: {e})", file=sys.stderr)
-        except Exception as e:  # noqa: BLE001 - surface any API/runtime error, keep bundle
-            print(f"  (enrichment failed: {e})", file=sys.stderr)
-        else:
-            (Path(dest) / "spec.enriched.md").write_text(enriched, encoding="utf-8")
-            print("  - spec.enriched.md  (Claude-polished PRD)")
+def _enrich(bundle, dest: str, args: argparse.Namespace) -> int:
+    """Write spec.enriched.md. The base bundle is already on disk; any failure
+    here returns EXIT_ENRICH_FAILED so scripts notice."""
+    from .enrich import (
+        EnrichmentFailed,
+        EnrichmentUnavailable,
+        enrich_markdown,
+        payload_chars,
+        resolve_model,
+    )
+
+    model = resolve_model(args.model)
+    print(
+        f"Sending the redacted bundle to the Anthropic API (model {model}, "
+        f"{payload_chars(bundle):,} characters)...",
+        file=sys.stderr,
+    )
+    try:
+        result = enrich_markdown(bundle, model=model)
+    except EnrichmentUnavailable as e:
+        print(f"reforge: enrichment skipped: {e}", file=sys.stderr)
+        return EXIT_ENRICH_FAILED
+    except EnrichmentFailed as e:
+        print(f"reforge: enrichment failed: {e}", file=sys.stderr)
+        return EXIT_ENRICH_FAILED
+    except Exception as e:  # noqa: BLE001 - surface any API/runtime error, keep bundle
+        print(f"reforge: enrichment failed: {type(e).__name__}: {e}", file=sys.stderr)
+        return EXIT_ENRICH_FAILED
+    try:
+        (Path(dest) / "spec.enriched.md").write_text(result.text, encoding="utf-8")
+    except OSError as e:
+        print(f"reforge: could not write spec.enriched.md: {e}", file=sys.stderr)
+        return 1
+    print("  - spec.enriched.md  (Claude-polished PRD)")
+    if result.truncated:
+        print(
+            "reforge: warning: the enriched spec hit the output limit and is incomplete "
+            "(marked at the top of the file).",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -184,12 +219,13 @@ def build_parser() -> argparse.ArgumentParser:
     dp.add_argument(
         "--enrich",
         action="store_true",
-        help="Also write spec.enriched.md via Claude (sends the redacted bundle to the API).",
+        help="Also write spec.enriched.md via Claude: sends the best-effort-redacted "
+        "bundle to the Anthropic API. Exits 3 if enrichment fails.",
     )
     dp.add_argument(
         "--model",
-        default="claude-opus-4-8",
-        help="Model for --enrich (default: claude-opus-4-8).",
+        default=None,
+        help=f"Model for --enrich (default: ${MODEL_ENV_VAR} or {DEFAULT_MODEL}).",
     )
     dp.set_defaults(func=cmd_distill)
 
